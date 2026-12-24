@@ -174,6 +174,7 @@ final class RowGame {
         world.onSighting = { [weak self] s in self?.sighted(s) }
         world.onBottle = { [weak self] msg in self?.bottle(hasMessage: msg) }
         world.onLightning = { [weak self] k in self?.sound.thunder(k) }
+        cox.sound = sound
         dressBoat()
     }
 
@@ -581,8 +582,8 @@ final class RowGame {
         if t - lastReport > 70, t > 40 {
             lastReport = t
             cox.say(abs(gap) < 2 ? "Dead level with \(rival.name)." :
-                    gap > 0 ? "Up \(Int(gap.rounded())) metres on \(rival.name)." :
-                    "Down \(Int((-gap).rounded())) metres. Lift the rate for ten.")
+                    gap > 0 ? "Up \(VoiceLines.spokenGap(gap)) metres." :
+                    "Down \(VoiceLines.spokenGap(gap)) metres. Lift the rate for ten.")
         }
     }
 
@@ -628,8 +629,8 @@ final class RowGame {
         for e in events {
             switch e {
             case .opened(let g):
-                if g.gold { cox.say("Gold gate! \(Fmt.spokenSplit(g.target)) or better.", interrupt: true) }
-                else if course.attempts == 0 { cox.say("Speed gate. Beat \(Fmt.spokenSplit(g.target)) to the line.") }
+                if g.gold { cox.say("Gold gate! Target,|\(Fmt.spokenSplit(g.target)).", interrupt: true) }
+                else if course.attempts == 0 { cox.say("Speed gate. Beat this split,|\(Fmt.spokenSplit(g.target)).") }
             case .hit(let g, _, let combo):
                 let mult = min(combo, 5)
                 if case .hit(let pts) = g.state { score += pts; popUp("+\(pts)" + (mult > 1 ? "  ×\(mult)" : ""), good: true) }
@@ -651,9 +652,9 @@ final class RowGame {
             switch e {
             case .workStarted(let rep, let of, let target, let step):
                 let what = step.meters.map { "\(Int($0)) metres" } ?? Self.spokenRest(step.seconds ?? 0)
-                cox.say((rep == of ? "Last one! " : "Rep \(rep). ") + "\(what), target \(Fmt.spokenSplit(target)). Go!", interrupt: true)
+                cox.say((rep == of ? "Last one! " : "Rep \(rep). ") + "\(what). Target,|\(Fmt.spokenSplit(target)). Go!", interrupt: true)
             case .restStarted(let seconds, _):
-                cox.say(Cox.pick(["Easy. Breathe.", "And rest. Good work.", "Paddle light. Recover."]) + " " + Self.spokenRest(seconds), interrupt: true)
+                cox.say(Cox.pick(["Easy. Breathe.", "And rest. Good work.", "Paddle light. Recover."]) + " " + Self.spokenRest(seconds) + ".", interrupt: true)
             case .halfway(let onTarget):
                 cox.say("Halfway. " + (onTarget ? "On target. Hold it." : "Off target. Squeeze it up."))
             case .lastHundred:
@@ -719,7 +720,7 @@ final class RowGame {
         show(a.name, a.detail, medal: a.code)
         sound.chime()
         score += 50
-        cox.say(Cox.pick(["Milestone. ", "Nice, that's ", "New medal: "]) + a.name + ".")
+        cox.say(Cox.pick(["Milestone. ", "Nice one. ", "New medal. "]) + a.name + ".")
     }
 
     private func snapshot() -> ChallengeSnapshot {
@@ -853,12 +854,13 @@ final class RowGame {
         Task { [weak self] in
             if let event {
                 self?.cox.say("Event \(event.number). \(event.name). \(event.goalText).", interrupt: true)
+                // Let the cox finish the introduction, then the rival has their say.
+                try? await Task.sleep(for: .seconds(5.6))
                 if let taunts = event.taunts {
-                    try? await Task.sleep(for: .seconds(0.9))
-                    guard let self, self.countdownToken == token else { return }
+                    guard let self, self.countdownToken == token, self.phase == .countdown else { return }
                     self.cox.rivalSay(taunts.start)
+                    try? await Task.sleep(for: .seconds(4.4))
                 }
-                try? await Task.sleep(for: .seconds(event.taunts == nil ? 3.6 : 5.9))
                 guard let self, self.countdownToken == token, self.phase == .countdown else { return }
                 self.eventIntro = nil
             }
@@ -903,7 +905,7 @@ final class RowGame {
         if let finish = eng.piece.finishDistance, Double(metres) >= finish { return }
         show(Fmt.marker(metres), "Split \(Fmt.clock(segment, tenths: true)) /500 m")
         let d = Fmt.spokenDistance(metres), s = Fmt.spokenSplit(segment)
-        cox.say(Cox.pick(["\(d). Split \(s).", "That's \(d), sitting at \(s).", "\(d) gone. \(s) split."]))
+        cox.say(Cox.pick(["\(d). Split,|\(s).", "That's \(d). Sitting at,|\(s).", "\(d) gone. Split,|\(s)."]))
     }
 
     private func once(_ key: String, _ line: String, interrupt: Bool = true) {

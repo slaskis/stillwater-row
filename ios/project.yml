@@ -15,6 +15,9 @@ targets:
     platform: iOS
     sources:
       - path: StillwaterRow
+      - path: Voice
+        type: folder
+        buildPhase: resources
     info:
       path: Support/Info.plist
       properties:

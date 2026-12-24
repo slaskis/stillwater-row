@@ -135,4 +135,35 @@ final class ModesTests: XCTestCase {
         XCTAssertEqual(p.livery, "stillwater")
         XCTAssertTrue(p.owned.isEmpty)
     }
+
+    func testVoiceLinePieces() {
+        XCTAssertEqual(VoiceLines.key("Gold gate! "), "gold gate")
+        XCTAssertEqual(VoiceLines.pieces("Gold gate! Target,|2 oh 5."), ["Gold gate!", "Target,", "2 oh 5."])
+        XCTAssertEqual(VoiceLines.pieces("That's 1.5 k. Sitting at,|1 58."), ["That's 1.5 k.", "Sitting at,", "1 58."])
+        XCTAssertEqual(VoiceLines.plain("Split,|2 flat."), "Split, 2 flat.")
+        XCTAssertEqual(VoiceLines.spokenGap(12.4), 12)
+        XCTAssertEqual(VoiceLines.spokenGap(-47), 45)
+        XCTAssertEqual(VoiceLines.spokenGap(900), 300)
+    }
+
+    /// Lines of every kind resolve to recorded clips (needs the Voice folder in the app bundle).
+    func testRecordedVoiceCoversTheCox() throws {
+        let bank = try XCTUnwrap(VoiceBank())
+        let lines: [String] = [
+            "Sit ready", "Attention", "Row!", "Easy oar. Well rowed.", "Power ten, on the next one.",
+            "Good ten! 6 percent faster. And settle.",
+            "500 metres. Split,|\(Fmt.spokenSplit(125)).", "That's \(Fmt.spokenDistance(1500)). Sitting at,|\(Fmt.spokenSplit(118.6)).",
+            "\(Fmt.spokenDistance(5000)) gone. Split,|\(Fmt.spokenSplit(120)).",
+            "Gold gate! Target,|\(Fmt.spokenSplit(123)).", "Speed gate. Beat this split,|\(Fmt.spokenSplit(131)).",
+            "Rep 2. 500 metres. Target,|2 oh 6. Go!", "Last one! 3 minutes. Target,|2 oh 7. Go!", "Paddle light. Recover. 1 minute 30.",
+            "You've taken your best. Hold that rhythm.", "The pace boat has gone past. Lift the rate for ten!",
+            "Up \(VoiceLines.spokenGap(47)) metres.", "Down 12 metres. Lift the rate for ten.", "Dead level with your last session.",
+            "That's Grey Heron. Position 3.", "Old Man Svensson coming through. Hold them off!",
+            "You have reached Söderköping.", "Nice one. Under two.", "Level up! Level 5. Stroke seat.",
+            "Event 6. Archipelago Classic. Beat Ingrid over 2,000 m.", "Nice boat. Shame about the engine.",
+            "White-tailed eagle on the left! A new one for the field guide.", "Look, on the right. Moose! That one is new.",
+            "Look, red fox on the left bank.", "Message in a bottle. \(Facts.all[0])", "5 in a row!",
+        ]
+        for line in lines { XCTAssertNotNil(bank.files(for: line), line) }
+    }
 }

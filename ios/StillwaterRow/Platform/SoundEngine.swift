@@ -105,6 +105,7 @@ private struct MusicParams: Sendable {
     var on = false          // sequencer running (musicWanted && musicEnabled)
     var spm = 20.0
     var level = 0           // 0...3
+    var duck = 1.0          // music level while the cox is speaking
     var rain = 0.0          // rain gain target (0 or 0.05)
 }
 
@@ -312,7 +313,7 @@ private final class MusicSynth: @unchecked Sendable {
         let bpm = min(128.0, max(72.0, p.spm * 4.0))
         let stepSec = 60.0 / bpm / 2.0
         let level = p.level
-        let masterTarget = p.on ? 0.5 : 0.0
+        let masterTarget = p.on ? 0.5 * p.duck : 0.0
         let rainTarget = p.rain
 
         for n in 0..<frames {
@@ -636,6 +637,8 @@ final class SoundEngine {
     private let synth = MusicSynth()
     private var engine = AVAudioEngine()
     private var pool: [AVAudioPlayerNode] = []
+    private var voices: [AVAudioPlayerNode] = []
+    private var ducked = false
     private var busyUntil: [TimeInterval] = []
     private var graphBuilt = false
     private var cache: [FxKey: AVAudioPCMBuffer] = [:]
@@ -664,6 +667,40 @@ final class SoundEngine {
     func thud() { play(.thud) }
     func applause() { play(.applause) }
     func chime() { play(.chime) }
+
+    // MARK: Recorded speech
+
+    private static let speechFormat = AVAudioFormat(standardFormatWithSampleRate: VoiceLines.sampleRate, channels: 1)!
+    static let speechChannels = 2
+
+    /// Plays clips back to back on a voice channel (0 = cox, 1 = rival), replacing whatever that channel
+    /// was saying. Returns how long they run, or nil if they can't be played.
+    func speak(_ clips: [AVAudioPCMBuffer], channel: Int) -> TimeInterval? {
+        guard !clips.isEmpty, channel >= 0, channel < Self.speechChannels,
+              clips.allSatisfy({ $0.format.sampleRate == VoiceLines.sampleRate && $0.format.channelCount == 1 && $0.format.commonFormat == .pcmFormatFloat32 && $0.frameLength > 0 }),
+              ensureRunning(), channel < voices.count else { return nil }
+        let node = voices[channel]
+        node.stop()
+        var frames: AVAudioFrameCount = 0
+        for clip in clips {
+            node.scheduleBuffer(clip, at: nil, options: [], completionHandler: nil)
+            frames += clip.frameLength
+        }
+        node.play()
+        return Double(frames) / VoiceLines.sampleRate
+    }
+
+    func stopSpeech(channel: Int) {
+        guard graphBuilt, channel >= 0, channel < voices.count else { return }
+        voices[channel].stop()
+    }
+
+    /// Turns the music down while someone is speaking.
+    func setDucked(_ on: Bool) {
+        guard on != ducked else { return }
+        ducked = on
+        pushParams()
+    }
 
     func setRain(_ on: Bool) {
         rainWanted = on
@@ -709,6 +746,7 @@ final class SoundEngine {
     func suspend() {
         guard graphBuilt else { return }
         for node in pool { node.stop() }
+        for node in voices { node.stop() }
         engine.pause()
         SoundEngine.isRunning = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -720,6 +758,7 @@ final class SoundEngine {
         let p = MusicParams(on: musicWanted && musicEnabled,
                             spm: spm,
                             level: level,
+                            duck: ducked ? 0.35 : 1.0,
                             rain: (rainWanted && effectsEnabled) ? 0.05 : 0.0)
         synth.params.withLock { $0 = p }
     }
@@ -788,6 +827,13 @@ final class SoundEngine {
             engine.connect(node, to: engine.mainMixerNode, format: monoFormat)
             pool.append(node)
             busyUntil.append(0)
+        }
+        voices = []
+        for _ in 0..<Self.speechChannels {
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            engine.connect(node, to: engine.mainMixerNode, format: Self.speechFormat)
+            voices.append(node)
         }
         let src = AVAudioSourceNode(format: monoFormat, renderBlock: Self.makeRenderBlock(synth))
         engine.attach(src)

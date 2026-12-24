@@ -30,6 +30,7 @@ A native rewrite of Stillwater Row in SwiftUI, SceneKit and SwiftData, with Appl
 - **Wildlife:** eight animals to spot for the field guide, and messages in bottles.
 - **Boat shop:** spend coins on hats, crew, flags and wakes; liveries unlock with your level.
 - **Music and sound:** a band that follows your stroke rate and gets busier as you push, plus splashes, gate dings, thunder, the start horn, a cheering grandstand, fireworks and an optional rate beat.
+- **Cox voice:** every cox line is a recorded clip, rendered ahead of time with the open Kokoro voice model (the Michael voice; Svensson and Ingrid have their own). Anything without a clip falls back to the system voice. To change a line or the voice, edit the game and rerun `tools/voice/generate.py`; it only re-renders what changed.
 
 ## Build it
 

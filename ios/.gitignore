@@ -4,3 +4,4 @@ DerivedData/
 build/
 Support/Info.plist
 Support/StillwaterRow.entitlements
+__pycache__/
